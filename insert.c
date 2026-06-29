@@ -23,6 +23,7 @@
 #include "para.h"
 #include "screen.h"	/* for tabstop */
 #include "proc.h"
+#include "undo.h"
 #include "wind.h"
 
 private void
@@ -93,6 +94,7 @@ LineInsert(long num)
 	curchar = 0;
 	makedirty(curline);
 	IFixMarks(olddot, oldchar, curline, curchar);
+	undo_ins(olddot, oldchar, curline, curchar);
 }
 
 /* Inserts tabs and spaces to move the cursor to column GOAL.  It
@@ -199,11 +201,15 @@ void
 insert_c(DAPchar c, int n)
 {
 	if (n > 0) {
+		LinePtr	sl = curline;
+		int	sc = curchar;
+
 		modify();
 		makedirty(curline);
 		ins_c(c, linebuf, curchar, n, LBSIZE);
 		IFixMarks(curline, curchar, curline, curchar + n);
 		curchar += n;
+		undo_ins(sl, sc, curline, curchar);
 	}
 }
 
@@ -399,7 +405,8 @@ void
 ins_str_wrap(const char *str, jbool ok_nl, int wrap_off)
 {
 	char	c;
-	Bufpos	save;
+	Bufpos	save,
+		ins0;
 	int	llen;
 
 	if (*str == '\0')
@@ -408,6 +415,8 @@ ins_str_wrap(const char *str, jbool ok_nl, int wrap_off)
 	if (wrap_off > LBSIZE-1)
 		wrap_off = LBSIZE-1;
 	DOTsave(&save);
+	DOTsave(&ins0);		/* remember where the whole insertion starts */
+	undo_suspend();		/* record one span below, not each piece */
 	llen = strlen(linebuf);
 	while ((c = *str++) != '\0') {
 		if (c == '\n' || (ok_nl && llen >= wrap_off)) {
@@ -426,6 +435,8 @@ ins_str_wrap(const char *str, jbool ok_nl, int wrap_off)
 	IFixMarks(save.p_line, save.p_char, curline, curchar);
 	modify();
 	makedirty(curline);
+	undo_resume();
+	undo_ins(ins0.p_line, ins0.p_char, curline, curchar);
 }
 
 void
@@ -496,6 +507,8 @@ DoYank(LinePtr fline, int fchar,
 	if (whatbuf != NULL)
 		this_cmd = YANKCMD;
 	getDOT();			/* Whatever used to be in linebuf */
+	if (whatbuf != NULL)
+		undo_ins(startline, startchar, bp.p_line, bp.p_char);
 	return &bp;
 }
 

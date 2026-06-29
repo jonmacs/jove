@@ -192,7 +192,7 @@ LOCALEXT = # default is a Un*x-style machine, not Windows
 BASESEG = commands.o keys.o argcount.o ask.o buf.o jctype.o delete.o \
 	  disp.o insert.o io.o jove.o marks.o misc.o re.o \
 	  screen.o termcap.o unix.o util.o vars.o list.o keymaps.o \
-	  mouse.o jtc.o
+	  mouse.o jtc.o undo.o
 OVLAY1 = abbrev.o rec.o para.o fmt.o
 OVLAY2 = c.o wind.o fp.o move.o
 OVLAY3 = extend.o macros.o
@@ -233,7 +233,7 @@ C_SRC = commands.c commands.tab abbrev.c argcount.c ask.c buf.c c.c case.c jctyp
 	jove.c jtc.c list.c macros.c marks.c misc.c move.c para.c \
 	proc.c re.c reapp.c rec.c scandir.c screen.c term.c termcap.c unix.c \
 	util.c vars.c vars.tab wind.c msgetch.c mac.c keymaps.c ibmpcdos.c \
-	mouse.c win32.c
+	mouse.c win32.c undo.c
 
 SOURCES = $(C_SRC) portsrv.c recover.c setmaps.c
 
@@ -680,23 +680,24 @@ depend:
 # DO NOT DELETE THIS LINE -- "make depend" uses it
 TUNE_H = tune.h sysdep.h
 JOVE_H = jove.h $(TUNE_H) buf.h io.h dataobj.h keymaps.h argcount.h util.h externs.h
-commands.o: $(JOVE_H) jctype.h extend.h macros.h mouse.h abbrev.h c.h case.h commands.h delete.h disp.h insert.h iproc.h marks.h misc.h move.h para.h proc.h reapp.h wind.h commands.tab
+commands.o: $(JOVE_H) jctype.h extend.h macros.h mouse.h abbrev.h c.h case.h commands.h delete.h disp.h insert.h iproc.h marks.h misc.h move.h para.h proc.h reapp.h wind.h commands.tab undo.h
 abbrev.o: $(JOVE_H) fp.h jctype.h abbrev.h ask.h commands.h delete.h insert.h disp.h fmt.h move.h wind.h
 argcount.o: $(JOVE_H) jctype.h
 ask.o: $(JOVE_H) jctype.h chars.h disp.h fp.h scandir.h screen.h ask.h delete.h insert.h extend.h fmt.h marks.h move.h wind.h mac.h
-buf.o: $(JOVE_H) jctype.h disp.h ask.h extend.h fmt.h insert.h macros.h marks.h move.h proc.h wind.h fp.h iproc.h mac.h
+buf.o: $(JOVE_H) jctype.h disp.h ask.h extend.h fmt.h insert.h macros.h marks.h move.h proc.h wind.h fp.h iproc.h mac.h undo.h
 c.o: $(JOVE_H) re.h c.h jctype.h disp.h delete.h insert.h fmt.h marks.h misc.h move.h para.h
 case.o: $(JOVE_H) disp.h case.h jctype.h marks.h move.h
 jctype.o: $(JOVE_H) jctype.h
-delete.o: $(JOVE_H) jctype.h disp.h delete.h insert.h marks.h move.h
+delete.o: $(JOVE_H) jctype.h disp.h delete.h insert.h marks.h move.h undo.h
 disp.o: $(JOVE_H) jctype.h chars.h fp.h disp.h ask.h extend.h fmt.h insert.h iproc.h move.h macros.h screen.h term.h wind.h mac.h
 extend.o: $(JOVE_H) fp.h jctype.h chars.h commands.h disp.h re.h ask.h extend.h fmt.h insert.h move.h proc.h vars.h mac.h
 fp.o: $(JOVE_H) fp.h jctype.h disp.h fmt.h mac.h
 fmt.o: $(JOVE_H) chars.h fp.h jctype.h disp.h extend.h fmt.h mac.h
-insert.o: $(JOVE_H) jctype.h list.h chars.h disp.h abbrev.h ask.h c.h delete.h insert.h fmt.h macros.h marks.h misc.h move.h para.h screen.h proc.h wind.h re.h
+insert.o: $(JOVE_H) jctype.h list.h chars.h disp.h abbrev.h ask.h c.h delete.h insert.h fmt.h macros.h marks.h misc.h move.h para.h screen.h proc.h wind.h re.h undo.h
 io.o: $(JOVE_H) list.h fp.h jctype.h disp.h ask.h fmt.h insert.h marks.h proc.h wind.h rec.h mac.h re.h temp.h
 iproc.o: $(JOVE_H) re.h jctype.h disp.h fp.h iproc.h ask.h extend.h fmt.h insert.h marks.h move.h proc.h wind.h ttystate.h select.h
-jove.o: $(JOVE_H) fp.h jctype.h chars.h disp.h re.h reapp.h rec.h ask.h extend.h fmt.h macros.h marks.h mouse.h paths.h proc.h screen.h term.h version.h wind.h iproc.h select.h mac.h
+jove.o: $(JOVE_H) fp.h jctype.h chars.h disp.h re.h reapp.h rec.h ask.h extend.h fmt.h macros.h marks.h mouse.h paths.h proc.h screen.h term.h version.h wind.h iproc.h select.h mac.h undo.h
+undo.o: $(JOVE_H) io.h disp.h delete.h insert.h move.h fmt.h undo.h
 jtc.o: $(JOVE_H) jctype.h fmt.h fp.h select.h
 list.o: $(JOVE_H) list.h
 macros.o: $(JOVE_H) jctype.h fp.h chars.h disp.h ask.h commands.h macros.h extend.h fmt.h

@@ -700,7 +700,7 @@ data_obj	*CtlxKeys[NCHARS] = {
 	"unbound",			/* r  */
 	"save-file",		/* s  */
 	"find-tag",			/* t  */
-	"unbound",			/* u  */
+	"undo",				/* u  */
 	"unbound",			/* v  */
 	"unbound",			/* w  */
 	"unbound",			/* x  */

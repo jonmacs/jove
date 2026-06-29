@@ -107,7 +107,11 @@ struct buffer {
 #ifdef IPROCS
 	struct process	*b_process;		/* process we're attached to */
 #endif
+	struct undo_rec	*b_undo,	/* undo stack (newest first), see undo.c */
+			*b_redo;	/* redo stack (newest first) */
 };
+
+struct undo_rec;	/* opaque outside undo.c */
 
 extern Buffer
 	*world,		/* first buffer */

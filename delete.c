@@ -14,6 +14,7 @@
 #include "insert.h"
 #include "marks.h"
 #include "move.h"
+#include "undo.h"
 
 /* Assumes that either line1 or line2 is actually the current line, so it can
  * put its result into linebuf.
@@ -49,6 +50,8 @@ reg_delete(LinePtr line1, int char1, LinePtr line2, int char2)
 		/* NOTREACHED */
 	}
 	(void) fixorder(&line1, &char1, &line2, &char2);
+
+	undo_del(line1, char1, line2, char2);	/* save before we destroy it */
 
 	retline = nbufline();	/* New buffer line */
 
@@ -153,6 +156,7 @@ del_char(int dir, int num, jbool OK_kill)
 	else {
 		DOTsave(&after);
 		(void) fixorder(&before.p_line, &before.p_char, &after.p_line, &after.p_char);
+		undo_del(before.p_line, before.p_char, after.p_line, after.p_char);
 		patchup(before.p_line, before.p_char, after.p_line, after.p_char);
 		lremove(before.p_line, after.p_line);
 	}

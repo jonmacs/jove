@@ -17,6 +17,7 @@
 #include "insert.h"
 #include "marks.h"
 #include "move.h"
+#include "undo.h"
 #include "proc.h"
 #include "wind.h"
 
@@ -122,6 +123,7 @@ mak_buf(void)
 	newb->b_major = TEXTMODE;
 	newb->b_first = NULL;
 	newb->b_map = NULL;
+	newb->b_undo = newb->b_redo = NULL;
 #ifdef IPROCS
 	newb->b_process = NULL;
 #endif
@@ -333,6 +335,7 @@ kill_buf(Buffer *delbuf)
 	}
 	flush_marks(delbuf);
 	delbuf->b_marks = NULL;
+	undo_clear(delbuf);
 	DelObjRef((data_obj *)delbuf->b_map);
 	delbuf->b_map = NULL;
 
@@ -470,6 +473,7 @@ bufname(Buffer *b)
 void
 buf_clear(Buffer *b)
 {
+	undo_clear(b);	/* line numbers in the history are about to be stale */
 	lfreelist(b->b_first);
 	b->b_first = b->b_dot = b->b_last = NULL;
 	(void) listput(b, b->b_first);

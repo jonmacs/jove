@@ -27,6 +27,7 @@
 #include "para.h"
 #include "proc.h"
 #include "reapp.h"
+#include "undo.h"
 #include "wind.h"
 
 #define	PROC(p)	(p)
