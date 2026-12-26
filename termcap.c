@@ -21,7 +21,7 @@ extern int	(tgetent)(char */*buf*/, const char */*name*/);
 extern int	(tgetflag)(const char */*id*/);
 extern int	(tgetnum)(const char */*id*/);
 extern char	*(tgetstr)(const char */*id*/, char **/*area*/);
-extern void	(tputs)(const char *, int, void (*)(char));
+extern void	(tputs)(const char *, int, int (*)(int));
 
 /* Termcap definitions */
 
@@ -305,10 +305,12 @@ getTERM(void)
 
 /* Put multi-unit or multiple single-unit strings, as appropriate. */
 
-private void
-tputc(char c)
+private int
+tputc(int c)
 {
 	scr_putchar(c);
+
+	return 0;
 }
 
 void
