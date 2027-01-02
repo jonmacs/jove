@@ -9,6 +9,7 @@
 
 #include "jove.h"
 #include "fp.h"
+#include "undo.h"
 #include "re.h"
 #include "jctype.h"
 #include "chars.h"
@@ -153,10 +154,13 @@ reswitch:
 					continue;
 
 				case CTL('W'):
+					undo_line(curline);
 					re_dosub(re_blk, linebuf, YES);
 					if (lp == l2)
 						char2 += REdelta;
+					undo_suspend();
 					modify();
+					undo_resume();
 					numdone += 1;
 					curchar = REbom;
 					makedirty(curline);
@@ -176,6 +180,7 @@ reswitch:
 						goto reswitch;
 					}
 					lp = UNDO_lp;
+					undo_line(lp);
 					lp->l_dline = UNDO_da;
 					if (UNDO_lp == curline)
 						getDOT();	/* downdate line cache */
@@ -212,11 +217,14 @@ message("Space or Y, Period, Delete or N, ^R or R, ^W, ^U or U, P or !, Return."
 			}
 			if (REbom == REeom && linebuf[REeom] == '\0')
 				LineDone = YES;
+			undo_line(curline);
 			re_dosub(re_blk, linebuf, NO);
 			if (lp == l2)
 				char2 += REdelta;
 			numdone += 1;
+			undo_suspend();
 			modify();
+			undo_resume();
 			crater = offset = curchar = REeom;
 			makedirty(curline);
 			if (query) {

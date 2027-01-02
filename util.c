@@ -17,6 +17,7 @@
 #include "marks.h"
 #include "move.h"
 #include "rec.h"
+#include "undo.h"
 
 #ifdef MAC
 # include "mac.h"
@@ -307,6 +308,7 @@ modify(void)
 		UpdModLine = YES;
 		curbuf->b_modified = YES;
 	}
+	undo_untracked(curbuf);	/* no-op if the change is being recorded */
 	DOLsave = YES;
 #ifdef RECOVER
 	if (curbuf->b_type != B_SCRATCH)
@@ -320,6 +322,7 @@ unmodify(void)
 	if (curbuf->b_modified) {
 		UpdModLine = YES;
 		curbuf->b_modified = NO;
+		undo_mark_saved(curbuf);	/* this history position is now "clean" */
 #ifdef RECOVER
 		/*
 		 * When a buffer transitions to unmodified

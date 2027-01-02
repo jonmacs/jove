@@ -18,6 +18,7 @@
 #include "misc.h"
 #include "move.h"
 #include "para.h"
+#include "undo.h"
 
 void
 prCTIME(void)
@@ -114,6 +115,8 @@ TransLines(void)
 	if (firstp(curline))
 		return;
 
+	undo_line(curline);
+	undo_line(curline->l_prev);
 	lsave();
 	/* Exchange l_dline values.
 	 * CHEAT: this breaks the buffer abstraction.
@@ -128,7 +131,9 @@ TransLines(void)
 		line_move(FORWARD, 1, NO);
 	else
 		Eol();	/* can't move to next line, so we do the next best thing */
+	undo_suspend();
 	modify();
+	undo_resume();
 	DOLsave = NO;	/* CHEAT: contents of linebuf need not override l_dline. */
 }
 

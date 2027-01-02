@@ -14,6 +14,7 @@
 #include "insert.h"
 #include "marks.h"
 #include "move.h"
+#include "undo.h"
 
 /* Assumes that either line1 or line2 is actually the current line, so it can
  * put its result into linebuf.
@@ -24,7 +25,9 @@ patchup(LinePtr line1, int char1, LinePtr line2, int char2)
 	if (line1 != line2)
 		ChkWindows(line1, line2);
 	DotTo(line1, char1);
+	undo_suspend();	/* callers have recorded this deletion */
 	modify();
+	undo_resume();
 	linecopy(linebuf, curchar, lcontents(line2) + char2);
 
 	/* The following is a redisplay optimization. */
@@ -49,6 +52,8 @@ reg_delete(LinePtr line1, int char1, LinePtr line2, int char2)
 		/* NOTREACHED */
 	}
 	(void) fixorder(&line1, &char1, &line2, &char2);
+
+	undo_del(line1, char1, line2, char2);	/* save before we destroy it */
 
 	retline = nbufline();	/* New buffer line */
 
@@ -153,6 +158,7 @@ del_char(int dir, int num, jbool OK_kill)
 	else {
 		DOTsave(&after);
 		(void) fixorder(&before.p_line, &before.p_char, &after.p_line, &after.p_char);
+		undo_del(before.p_line, before.p_char, after.p_line, after.p_char);
 		patchup(before.p_line, before.p_char, after.p_line, after.p_char);
 		lremove(before.p_line, after.p_line);
 	}
@@ -305,6 +311,7 @@ DelWtSpace(void)
 	while (sp > linebuf && jiswhite(sp[-1]))
 		sp -= 1;
 	if (sp != ep) {
+		undo_del(curline, (int)(sp - linebuf), curline, (int)(ep - linebuf));
 		curchar = sp - linebuf;
 		DFixMarks(curline, curchar, curline, curchar + (int)(ep - sp));
 		/* Shift the remaining characters left in the buffer to close the gap.
@@ -312,7 +319,9 @@ DelWtSpace(void)
 		 */
 		do {} while ((*sp++ = *ep++) != '\0');
 		makedirty(curline);
+		undo_suspend();
 		modify();
+		undo_resume();
 	}
 }
 

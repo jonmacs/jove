@@ -245,6 +245,7 @@ const struct cmd	commands[] = {
 	{ COMMAND, "read-word-abbrev-file", WIRED_CMD(RestAbbrevs) },
 #endif
 	{ COMMAND, "recursive-edit", WIRED_CMD(Recur) },
+	{ COMMAND, "redo", WIRED_CMD(Redo) },
 	{ COMMAND, "redraw-display", WIRED_CMD(RedrawDisplay) },
 	{ COMMAND, "rename-buffer", WIRED_CMD(ReNamBuf) },
 	{ MODCMD, "replace-in-region", WIRED_CMD(RegReplace) },
@@ -305,6 +306,7 @@ const struct cmd	commands[] = {
 	{ MODCMD, "transpose-characters", WIRED_CMD(TransChar) },
 	{ MODCMD, "transpose-lines", WIRED_CMD(TransLines) },
 	{ COMMAND, "unbound", WIRED_CMD(Unbound) },
+	{ COMMAND, "undo", WIRED_CMD(Undo) },
 	{ COMMAND, "version", WIRED_CMD(ShowVersion) },
 	{ COMMAND, "visible-spaces-in-window", WIRED_CMD(WVisSpace) },
 	{ COMMAND, "visit-file", WIRED_CMD(JReadFile) },

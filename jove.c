@@ -28,6 +28,7 @@
 #include "proc.h"
 #include "screen.h"
 #include "term.h"
+#include "undo.h"
 #include "version.h"
 #include "wind.h"
 
@@ -757,6 +758,8 @@ cmd_sync(void)
 	if (this_cmd != ARG_CMD) {
 		clr_arg_value();
 		last_cmd = this_cmd;
+		undo_reset();
+		UndoClock += 1;		/* a new command: see undo.c coalescing */
 		slow_keying = NO;
 		in_ask_ks = NO;
 		keys_p = key_strokes;

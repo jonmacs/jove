@@ -26,6 +26,7 @@
 #include "move.h"
 #include "proc.h"
 #include "wind.h"
+#include "undo.h"
 
 struct process {
 	Process	p_next;
@@ -1365,6 +1366,7 @@ proc_rec(Process p, char *buf, size_t len)
 		w = windbp(p->p_buffer);	/* Is this window visible? */
 	do_disp = w != NULL && in_window(w, p->p_mark->m_line) != -1;
 	SetBuf(p->p_buffer);
+	undo_boundary();	/* keep output apart from what the user types */
 	savepoint = MakeMark(curline, curchar);
 	ToMark(p->p_mark);		/* where output last stopped */
 	sameplace = savepoint->m_line == curline && savepoint->m_char == curchar;
@@ -1400,6 +1402,7 @@ proc_rec(Process p, char *buf, size_t len)
 		w->w_char = curchar;
 		redisplay();
 	}
+	undo_boundary();
 	SetBuf(saveb);
 }
 
@@ -1749,10 +1752,12 @@ obituary(Process child, wait_status_t w)
 		swritef(mesg, sizeof(mesg), "[Process %s: %s]\n",
 			proc_cmd(child), pstate(child));
 		SetBuf(child->p_buffer);
+		undo_boundary();
 		DOTsave(&bp);
 		ToLast();
 		ins_str(mesg);
 		SetDot(&bp);
+		undo_boundary();
 		SetBuf(save);
 		redisplay();
 	}
