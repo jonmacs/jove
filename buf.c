@@ -124,6 +124,7 @@ mak_buf(void)
 	newb->b_first = NULL;
 	newb->b_map = NULL;
 	newb->b_undo = newb->b_redo = NULL;
+	newb->b_savedseq = newb->b_undobase = 0;
 #ifdef IPROCS
 	newb->b_process = NULL;
 #endif

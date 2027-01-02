@@ -40,13 +40,17 @@
  * append-only and never garbage-collected, the disk addresses it holds
  * stay valid for as long as we keep the record.
  *
- * Coverage (v1): self-insert typing, newline, single-character delete,
- * string insertion, yank/yank-pop, and every region kill/delete (all the
- * commands that funnel through insert_c/LineInsert/ins_str/DoYank/
- * reg_delete/del_char).  Commands that rewrite linebuf in place without
- * going through those primitives (e.g. delete-white-space, case-region,
- * transpose) are simply not undoable yet: nothing is recorded for them,
- * so undo skips over them rather than corrupting anything.
+ * A third kind, UR_LINE, is for commands that rewrite a line in place (case
+ * changes, transpose-lines, replace).  It holds the disk address of the line's
+ * other contents; undo and redo just exchange the two.
+ *
+ * All records made by one command carry the same ur_group and are undone and
+ * redone together, so e.g. filling a paragraph or upcasing a region is one step.
+ *
+ * A command that changes a buffer without using the editing primitives must
+ * call one of the recording hooks itself (see undo.h).  If it does not, modify()
+ * notices and the buffer is never taken to be back in its saved state, but
+ * undoing older changes may put text in the wrong place.
  */
 
 #include "jove.h"
@@ -60,17 +64,21 @@
 
 #define UR_INS	1	/* text was inserted */
 #define UR_DEL	2	/* text was deleted */
+#define UR_LINE	3	/* contents of one line were replaced */
 
-#define MAXUNDO	200	/* keep at most this many records per stack */
+#define MAXUNDO	200	/* keep at most this many steps (commands) */
 
 struct undo_rec {
 	struct undo_rec	*ur_prev;	/* next-older record on this stack */
-	int	ur_kind;		/* UR_INS or UR_DEL */
+	long	ur_id;			/* unique id, identifies a history position */
+	int	ur_kind;		/* UR_INS, UR_DEL or UR_LINE */
 	long	ur_line;		/* anchor: line number of start */
 	int	ur_char;		/* anchor: column of start */
 	long	ur_eline;		/* UR_INS: line number of end */
 	int	ur_echar;		/* UR_INS: column of end */
 	LinePtr	ur_text;		/* UR_DEL: detached copy of deleted text */
+	daddr	ur_dline;		/* UR_LINE: the other contents */
+	long	ur_group;		/* records of one command share this */
 	LinePtr	ur_eptr;		/* transient: live end line, for coalescing */
 	long	ur_clock;		/* UndoClock when last touched */
 	jbool	ur_coalesce;		/* may a contiguous insert extend this? */
@@ -79,8 +87,119 @@ struct undo_rec {
 
 long	UndoClock = 0;		/* bumped once per command, see cmd_sync() */
 
+private long	UndoNextId = 0;	/* dispenses unique, increasing record ids;
+				 * id 0 is reserved for the position
+				 * before any record */
+
+private long	UndoGroup = 0;	/* current undo step, see undo_boundary() */
+
 private int	undo_active = 0;	/* >0 while we are replaying or otherwise
 					 * suppressing recording (nestable) */
+
+/* The id at the current (top of undo stack) history position; b_undobase if
+ * undone all the way (0 unless old records have been trimmed).  A buffer is
+ * "modified" exactly when this differs from the position that was current when
+ * it was last saved (b_savedseq).  Identifying the clean point by id -- rather than by a
+ * per-record flag -- gets the awkward cases right: save partway through the
+ * history, then undo back PAST the save point, and the buffer correctly
+ * reads as modified again.
+ */
+private long
+topid(Buffer *b)
+{
+	return (b->b_undo != NULL)? b->b_undo->ur_id : b->b_undobase;
+}
+
+/* Recompute b_modified from the undo position vs. the last-saved position. */
+private void
+resync_modified(Buffer *b)
+{
+	jbool	want = (topid(b) != b->b_savedseq);
+
+	if (b->b_modified != want) {
+		b->b_modified = want;
+		UpdModLine = YES;
+	}
+}
+
+/* Remember that the buffer's current history position is its saved state.
+ * Called from unmodify() whenever the buffer becomes clean (save, or the
+ * not-modified command).
+ */
+void
+undo_mark_saved(Buffer *b)
+{
+	b->b_savedseq = topid(b);
+	if (b->b_undo != NULL)
+		b->b_undo->ur_coalesce = NO;	/* later typing is a new position */
+}
+
+/* The buffer is being changed.  Called from modify(), so every change gets
+ * here; the primitives that record their work suspend us around modify().
+ * Anything else is not in the history, so undoing can no longer get back to the
+ * saved text: make the saved position unreachable until the buffer is next saved.
+ */
+void
+undo_untracked(Buffer *b)
+{
+	if (!undo_active)
+		b->b_savedseq = -1;
+}
+
+/* Called between commands.  If a command was aborted by complain() while
+ * recording was suspended, turn recording back on; part of its work may have
+ * been done without being recorded.
+ */
+void
+undo_reset(void)
+{
+	undo_boundary();
+	if (undo_active) {
+		undo_active = 0;
+		if (curbuf != NULL)
+			undo_untracked(curbuf);
+	}
+}
+
+/* Line number <-> LinePtr, remembering the last answer so that a command which
+ * touches many lines in order (e.g. replace-string) does not start from the top
+ * of the buffer for each one.  The memory is only trusted until the next
+ * change that might add or remove lines, or the next command.
+ */
+private LinePtr	near_line = NULL;
+private long	near_num;
+
+private long
+line_num(LinePtr l)
+{
+	long	n = -1;
+
+	if (near_line != NULL && (n = LinesTo(near_line, l)) != -1)
+		n += near_num;
+	else
+		n = LinesTo(curbuf->b_first, l);
+	near_line = l;
+	near_num = n;
+	return n;
+}
+
+private LinePtr
+num_line(long n)
+{
+	near_line = (near_line != NULL)
+		? next_line(near_line, n - near_num)
+		: next_line(curbuf->b_first, n);
+	near_num = n;
+	return near_line;
+}
+
+/* Changes recorded from here on are a separate undo step. */
+void
+undo_boundary(void)
+{
+	near_line = NULL;
+	UndoGroup += 1;
+}
 
 void
 undo_suspend(void)
@@ -115,25 +234,31 @@ undo_clear(Buffer *b)
 {
 	free_stack(&b->b_undo);
 	free_stack(&b->b_redo);
+	b->b_savedseq = b->b_undobase = 0;	/* empty history == clean */
 }
 
-/* Drop the oldest records so a stack never grows past MAXUNDO. */
+/* Drop the oldest undo records so the stack never grows past MAXUNDO. */
 private void
-trim(struct undo_rec **stkp)
+trim(Buffer *b)
 {
-	struct undo_rec	*p = *stkp;
+	struct undo_rec	*p = b->b_undo;
 	int	n = 1;
 
-	if (p == NULL)
-		return;
+	if (p == NULL || p->ur_prev == NULL || p->ur_group == p->ur_prev->ur_group)
+		return;		/* no new step, so no need to count */
 	while (p->ur_prev != NULL && n < MAXUNDO) {
+		if (p->ur_group != p->ur_prev->ur_group)
+			n += 1;
 		p = p->ur_prev;
-		n += 1;
 	}
+	/* never split a step */
+	while (p->ur_prev != NULL && p->ur_group == p->ur_prev->ur_group)
+		p = p->ur_prev;
 	if (p->ur_prev != NULL) {
 		struct undo_rec	*old = p->ur_prev;
 
 		p->ur_prev = NULL;
+		b->b_undobase = old->ur_id;	/* as far back as undo can now go */
 		free_stack(&old);
 	}
 }
@@ -214,7 +339,11 @@ apply(struct undo_rec *rec)
 		c2;
 
 	inv = (struct undo_rec *) emalloc(sizeof *inv);
+	inv->ur_id = rec->ur_id;	/* same history position, so the saved
+					 * point is still recognised after a
+					 * redo crosses it */
 	inv->ur_name = rec->ur_name;
+	inv->ur_group = rec->ur_group;
 	inv->ur_text = NULL;
 	inv->ur_eptr = NULL;
 	inv->ur_coalesce = NO;
@@ -226,6 +355,23 @@ apply(struct undo_rec *rec)
 	inv->ur_echar = rec->ur_char;
 
 	undo_suspend();
+
+	if (rec->ur_kind == UR_LINE) {
+		/* exchange the line's contents with the saved ones */
+		lsave();
+		l1 = num_line(rec->ur_line);
+		inv->ur_kind = UR_LINE;
+		inv->ur_dline = l1->l_dline & ~DDIRTY;
+		l1->l_dline = rec->ur_dline;
+		makedirty(l1);
+		if (l1 == curline)
+			getDOT();	/* linebuf is out of date */
+		DotTo(l1, udchar(l1, rec->ur_char));
+		modify();
+		undo_resume();
+		return inv;
+	}
+	near_line = NULL;	/* lines may come and go */
 
 	if (rec->ur_kind == UR_INS) {
 		/* text was inserted; remove the span, keep it for the inverse */
@@ -269,23 +415,29 @@ do_undo(struct undo_rec **stkp, struct undo_rec **otherp, const char *dir)
 	struct undo_rec	*rec,
 			*inv;
 	const char	*nm;
+	long	group;
 
 	rec = *stkp;
 	if (rec == NULL)
 		complain("[Nothing to %s]", dir);
 		/* NOTREACHED */
 
-	*stkp = rec->ur_prev;
-	inv = apply(rec);
-	inv->ur_prev = *otherp;
-	*otherp = inv;
-
 	nm = (rec->ur_name != NULL)? rec->ur_name : "change";
-	s_mess("[%s: %s]", dir, nm);
+	group = rec->ur_group;
+	near_line = NULL;
 
-	if (rec->ur_text != NULL)
-		lfreelist(rec->ur_text);
-	free(rec);
+	do {	/* everything the command did */
+		*stkp = rec->ur_prev;
+		inv = apply(rec);
+		inv->ur_prev = *otherp;
+		*otherp = inv;
+		if (rec->ur_text != NULL)
+			lfreelist(rec->ur_text);
+		free(rec);
+	} while ((rec = *stkp) != NULL && rec->ur_group == group);
+
+	resync_modified(curbuf);	/* clean again if we are back at the saved point */
+	s_mess("[%s: %s]", dir, nm);
 }
 
 void
@@ -315,6 +467,7 @@ undo_ins(LinePtr sl, int sc, LinePtr el, int ec)
 	if (sl == el && sc == ec)
 		return;		/* nothing was inserted */
 
+	near_line = NULL;
 	free_stack(&curbuf->b_redo);	/* a fresh edit kills the redo history */
 
 	top = curbuf->b_undo;
@@ -330,6 +483,7 @@ undo_ins(LinePtr sl, int sc, LinePtr el, int ec)
 	}
 
 	rec = (struct undo_rec *) emalloc(sizeof *rec);
+	rec->ur_id = ++UndoNextId;
 	rec->ur_kind = UR_INS;
 	rec->ur_line = LinesTo(curbuf->b_first, sl);
 	rec->ur_char = sc;
@@ -337,12 +491,14 @@ undo_ins(LinePtr sl, int sc, LinePtr el, int ec)
 	rec->ur_echar = ec;
 	rec->ur_eptr = el;
 	rec->ur_text = NULL;
-	rec->ur_coalesce = (sl == el)? YES : NO;
+	rec->ur_coalesce = (sl == el
+		&& (top == NULL || top->ur_group != UndoGroup))? YES : NO;
 	rec->ur_clock = UndoClock;
+	rec->ur_group = UndoGroup;
 	rec->ur_name = cmd_name();
 	rec->ur_prev = curbuf->b_undo;
 	curbuf->b_undo = rec;
-	trim(&curbuf->b_undo);
+	trim(curbuf);
 }
 
 void
@@ -356,6 +512,7 @@ undo_del(LinePtr sl, int sc, LinePtr el, int ec)
 	if (sl == el && sc == ec)
 		return;		/* nothing to delete */
 
+	near_line = NULL;
 	text = udcopy(sl, sc, el, ec);
 	if (text == NULL)
 		return;
@@ -363,6 +520,7 @@ undo_del(LinePtr sl, int sc, LinePtr el, int ec)
 	free_stack(&curbuf->b_redo);
 
 	rec = (struct undo_rec *) emalloc(sizeof *rec);
+	rec->ur_id = ++UndoNextId;
 	rec->ur_kind = UR_DEL;
 	rec->ur_line = LinesTo(curbuf->b_first, sl);
 	rec->ur_char = sc;
@@ -372,8 +530,51 @@ undo_del(LinePtr sl, int sc, LinePtr el, int ec)
 	rec->ur_text = text;
 	rec->ur_coalesce = NO;
 	rec->ur_clock = UndoClock;
+	rec->ur_group = UndoGroup;
 	rec->ur_name = cmd_name();
 	rec->ur_prev = curbuf->b_undo;
 	curbuf->b_undo = rec;
-	trim(&curbuf->b_undo);
+	trim(curbuf);
+}
+
+/* Line l is about to have its contents replaced in place.  Once per line per
+ * command is enough; consecutive calls for the same line are cheap.
+ */
+void
+undo_line(LinePtr l)
+{
+	struct undo_rec	*rec;
+	long	num;
+
+	if (undo_active || curbuf == NULL)
+		return;
+
+	num = line_num(l);
+	rec = curbuf->b_undo;
+	if (rec != NULL && rec->ur_kind == UR_LINE
+	&& rec->ur_group == UndoGroup && rec->ur_line == num)
+		return;		/* already have the original */
+
+	if (l == curline)
+		lsave();	/* commit any pending edit first */
+
+	free_stack(&curbuf->b_redo);
+
+	rec = (struct undo_rec *) emalloc(sizeof *rec);
+	rec->ur_id = ++UndoNextId;
+	rec->ur_kind = UR_LINE;
+	rec->ur_line = num;
+	rec->ur_char = (l == curline)? curchar : 0;
+	rec->ur_eline = 0;
+	rec->ur_echar = 0;
+	rec->ur_eptr = NULL;
+	rec->ur_text = NULL;
+	rec->ur_dline = l->l_dline & ~DDIRTY;
+	rec->ur_coalesce = NO;
+	rec->ur_clock = UndoClock;
+	rec->ur_group = UndoGroup;
+	rec->ur_name = cmd_name();
+	rec->ur_prev = curbuf->b_undo;
+	curbuf->b_undo = rec;
+	trim(curbuf);
 }

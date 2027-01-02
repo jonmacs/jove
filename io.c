@@ -17,6 +17,7 @@
 #include "proc.h"
 #include "wind.h"	/* only used by JReadFile for fixup */
 #include "rec.h"
+#include "undo.h"
 
 #ifdef MAC
 # include "mac.h"
@@ -452,7 +453,10 @@ read_file(char *file, jbool is_insert)
 	dofread(fp);
 
 	if (is_insert && io_chars > 0) {
+		undo_suspend();
 		modify();
+		undo_resume();
+		undo_ins(save.p_line, save.p_char, curline, curchar);
 		set_mark();
 	}
 	SetDot(&save);
@@ -1186,8 +1190,12 @@ file_write(char *fname, jbool app)
 
 		DOTsave(&save);
 		ToLast();
-		if (length(curline))	/* Not a blank Line */
+		if (length(curline)) {	/* Not a blank Line */
+			undo_suspend();		/* a save artifact, not a user edit */
 			LineInsert(1);
+			undo_resume();
+			undo_untracked(curbuf);	/* in case the write fails */
+		}
 		SetDot(&save);
 	}
 	putreg(fp, curbuf->b_first, 0, curbuf->b_last, length(curbuf->b_last), NO);

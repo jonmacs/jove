@@ -8,6 +8,7 @@
 #include "jove.h"
 #include "disp.h"
 #include "case.h"
+#include "undo.h"
 #include "jctype.h"
 #include "marks.h"
 #include "move.h"
@@ -21,9 +22,10 @@
  *	UppWord
  */
 
-private	jbool
+private void
 	lower(char *),
-	upper(char *);
+	upper(char *),
+	setch(char *p, int c);
 
 private void
 	CaseReg(jbool up),
@@ -45,10 +47,7 @@ CapChar(void)
 		b_char(num);	/* Cap previous EXP chars */
 	}
 	while (num--) {
-		if (upper(&linebuf[curchar])) {
-			modify();
-			makedirty(curline);
-		}
+		upper(&linebuf[curchar]);
 		if (eolp()) {
 			if (curline->l_next == NULL)
 				break;
@@ -80,16 +79,10 @@ CapWord(void)
 		if (eobp())
 			break;
 
-		if (upper(&linebuf[curchar])) {
-			modify();
-			makedirty(curline);
-		}
+		upper(&linebuf[curchar]);
 		curchar += 1;
 		while (!eolp() && jisword(linebuf[curchar])) {
-			if (lower(&linebuf[curchar])) {
-				modify();
-				makedirty(curline);
-			}
+			lower(&linebuf[curchar]);
 			curchar += 1;
 		}
 	}
@@ -107,32 +100,37 @@ case_word(jbool up)
 	case_reg(before.p_line, before.p_char, curline, curchar, up);
 }
 
-/* Convert *p to upper case.  Return YES iff it was changed. */
+/* Replace *p, which must be in linebuf, with c. */
 
-private jbool
-upper(char *p)
+private void
+setch(char *p, int c)
 {
-	char c = *p;
-
-	if (jislower(c)) {
-		*p = CharUpcase(c);
-		return YES;
-	}
-	return NO;
+	undo_line(curline);	/* before we change it */
+	*p = c;
+	undo_suspend();
+	modify();
+	undo_resume();
+	makedirty(curline);
 }
 
-/* Convert *p to lower case.  Return YES iff it was changed. */
+/* Convert *p (in linebuf) to upper case. */
 
-private jbool
+private void
+upper(char *p)
+{
+	if (jislower(*p))
+		setch(p, CharUpcase(*p));
+}
+
+/* Convert *p (in linebuf) to lower case. */
+
+private void
 lower(char *p)
 {
 	char c = *p;
 
-	if (jisupper(c)) {
-		*p = CharDowncase(c);
-		return YES;
-	}
-	return NO;
+	if (jisupper(c))
+		setch(p, CharDowncase(c));
 }
 
 private void
@@ -145,11 +143,12 @@ case_reg(LinePtr line1, int char1, LinePtr line2, int char2, jbool up)
 		if (curline == line2 && curchar == char2)
 			break;
 
-		if (!eolp())
-			if ((up) ? upper(&linebuf[curchar]) : lower(&linebuf[curchar])) {
-				makedirty(curline);
-				modify();
-			}
+		if (!eolp()) {
+			if (up)
+				upper(&linebuf[curchar]);
+			else
+				lower(&linebuf[curchar]);
+		}
 		f_char(1);
 	}
 }

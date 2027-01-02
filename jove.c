@@ -758,6 +758,7 @@ cmd_sync(void)
 	if (this_cmd != ARG_CMD) {
 		clr_arg_value();
 		last_cmd = this_cmd;
+		undo_reset();
 		UndoClock += 1;		/* a new command: see undo.c coalescing */
 		slow_keying = NO;
 		in_ask_ks = NO;

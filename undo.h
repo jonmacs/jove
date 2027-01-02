@@ -24,12 +24,22 @@ extern long	UndoClock;
  * undo_ins:  text from (sl,sc) to (el,ec) was just inserted.
  * undo_del:  text from (sl,sc) to (el,ec) is ABOUT to be deleted
  *            (call before destroying it -- it gets squirreled away).
+ * undo_line: the contents of line l are ABOUT to be replaced, without
+ *            adding or removing lines.
+ *
+ * All the changes made by one command are undone as one step;
+ * undo_boundary forces a new step.
  */
 extern void
 	undo_ins(LinePtr sl, int sc, LinePtr el, int ec),
 	undo_del(LinePtr sl, int sc, LinePtr el, int ec),
+	undo_line(LinePtr l),
+	undo_boundary(void),
 	undo_suspend(void),
 	undo_resume(void),
+	undo_reset(void),
+	undo_untracked(Buffer *b),
+	undo_mark_saved(Buffer *b),
 	undo_clear(Buffer *b);
 
 /* Commands: */

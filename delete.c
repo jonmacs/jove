@@ -25,7 +25,9 @@ patchup(LinePtr line1, int char1, LinePtr line2, int char2)
 	if (line1 != line2)
 		ChkWindows(line1, line2);
 	DotTo(line1, char1);
+	undo_suspend();	/* callers have recorded this deletion */
 	modify();
+	undo_resume();
 	linecopy(linebuf, curchar, lcontents(line2) + char2);
 
 	/* The following is a redisplay optimization. */
@@ -309,6 +311,7 @@ DelWtSpace(void)
 	while (sp > linebuf && jiswhite(sp[-1]))
 		sp -= 1;
 	if (sp != ep) {
+		undo_del(curline, (int)(sp - linebuf), curline, (int)(ep - linebuf));
 		curchar = sp - linebuf;
 		DFixMarks(curline, curchar, curline, curchar + (int)(ep - sp));
 		/* Shift the remaining characters left in the buffer to close the gap.
@@ -316,7 +319,9 @@ DelWtSpace(void)
 		 */
 		do {} while ((*sp++ = *ep++) != '\0');
 		makedirty(curline);
+		undo_suspend();
 		modify();
+		undo_resume();
 	}
 }
 

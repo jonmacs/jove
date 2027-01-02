@@ -78,7 +78,9 @@ LineInsert(long num)
 		SavLine(newdot, NullStr);
 	}
 
+	undo_suspend();	/* recorded, so not an untracked change */
 	modify();
+	undo_resume();
 	if (curchar != 0) {
 		strcpy(newline, &linebuf[curchar]);
 		linebuf[curchar] = '\0';	/* Shorten this line */
@@ -204,7 +206,9 @@ insert_c(DAPchar c, int n)
 		LinePtr	sl = curline;
 		int	sc = curchar;
 
+		undo_suspend();	/* recorded, so not an untracked change */
 		modify();
+		undo_resume();
 		makedirty(curline);
 		ins_c(c, linebuf, curchar, n, LBSIZE);
 		IFixMarks(curline, curchar, curline, curchar + n);
@@ -473,8 +477,11 @@ DoYank(LinePtr fline, int fchar,
 		buf[LBSIZE];
 
 	lsave();
-	if (whatbuf != NULL)
+	if (whatbuf != NULL) {
+		undo_suspend();	/* recorded, so not an untracked change */
 		modify();
+		undo_resume();
+	}
 	(void) ltobuf(atline, genbuf);
 	strcpy(save, &genbuf[atchar]);
 
