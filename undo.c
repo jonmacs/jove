@@ -93,6 +93,9 @@ private long	UndoNextId = 0;	/* dispenses unique, increasing record ids;
 
 private long	UndoGroup = 0;	/* current undo step, see undo_boundary() */
 
+private LinePtr	near_line = NULL;	/* see line_num() */
+private long	near_num;
+
 private int	undo_active = 0;	/* >0 while we are replaying or otherwise
 					 * suppressing recording (nestable) */
 
@@ -153,7 +156,8 @@ undo_untracked(Buffer *b)
 void
 undo_reset(void)
 {
-	undo_boundary();
+	near_line = NULL;
+	UndoGroup += 1;
 	if (undo_active) {
 		undo_active = 0;
 		if (curbuf != NULL)
@@ -166,9 +170,6 @@ undo_reset(void)
  * of the buffer for each one.  The memory is only trusted until the next
  * change that might add or remove lines, or the next command.
  */
-private LinePtr	near_line = NULL;
-private long	near_num;
-
 private long
 line_num(LinePtr l)
 {
@@ -193,12 +194,16 @@ num_line(long n)
 	return near_line;
 }
 
-/* Changes recorded from here on are a separate undo step. */
+/* Changes recorded from here on are a separate undo step, and typing in the
+ * current buffer does not extend what was inserted before.
+ */
 void
 undo_boundary(void)
 {
 	near_line = NULL;
 	UndoGroup += 1;
+	if (curbuf != NULL && curbuf->b_undo != NULL)
+		curbuf->b_undo->ur_coalesce = NO;
 }
 
 void

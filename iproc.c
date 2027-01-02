@@ -1365,8 +1365,8 @@ proc_rec(Process p, char *buf, size_t len)
 	else
 		w = windbp(p->p_buffer);	/* Is this window visible? */
 	do_disp = w != NULL && in_window(w, p->p_mark->m_line) != -1;
-	undo_boundary();	/* not part of the user's current command */
 	SetBuf(p->p_buffer);
+	undo_boundary();	/* keep output apart from what the user types */
 	savepoint = MakeMark(curline, curchar);
 	ToMark(p->p_mark);		/* where output last stopped */
 	sameplace = savepoint->m_line == curline && savepoint->m_char == curchar;
@@ -1402,8 +1402,8 @@ proc_rec(Process p, char *buf, size_t len)
 		w->w_char = curchar;
 		redisplay();
 	}
-	SetBuf(saveb);
 	undo_boundary();
+	SetBuf(saveb);
 }
 
 private jbool
@@ -1751,14 +1751,14 @@ obituary(Process child, wait_status_t w)
 		/* insert status message now */
 		swritef(mesg, sizeof(mesg), "[Process %s: %s]\n",
 			proc_cmd(child), pstate(child));
-		undo_boundary();
 		SetBuf(child->p_buffer);
+		undo_boundary();
 		DOTsave(&bp);
 		ToLast();
 		ins_str(mesg);
 		SetDot(&bp);
-		SetBuf(save);
 		undo_boundary();
+		SetBuf(save);
 		redisplay();
 	}
 }
